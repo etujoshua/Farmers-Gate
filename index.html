@@ -186,11 +186,13 @@ function seed(){
 }
 let S;
 try{S=JSON.parse(localStorage.getItem('fg_state_v2')||'null')}catch(e){S=null}
+const RAW=S;
 if(!S||!S.farms){
  let o=null;try{o=JSON.parse(localStorage.getItem('fg_state_v1')||'null')}catch(e){}
  S=seed();
  if(o&&o.farms){S.farms=o.farms;S.products=o.products||S.products;S.chats=o.chats||S.chats;S.theme=o.theme||null}
 }
+if(LIVE){const o=RAW||{};S=seed();S.farms=[];S.products=[];S.chats=[];S.theme=o.theme||null;S.seenUpd=o.seenUpd||0;S.updates=o.updates||[]}
 S.accounts=S.accounts||[];S.refs=S.refs||{};S.updates=S.updates||[];
 if(LIVE){
  const top=SEED_UPDATES.reduce((m,x)=>Math.max(m,x.n),0);
@@ -200,7 +202,7 @@ if(LIVE){
  SEED_UPDATES.forEach(su=>{const key=su.n+':'+su.v;if(S.seedsDone.includes(key))return;const c=Object.assign({},su);const i=S.updates.findIndex(u=>u.n===su.n);if(i<0)S.updates.push(c);else S.updates[i]=c;S.seedsDone.push(key)});
  S.updates.sort((a,b)=>a.n-b.n);
 }
-function save(){try{localStorage.setItem('fg_state_v2',JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem('fg_state_v2',JSON.stringify(LIVE?{theme:S.theme,seenUpd:S.seenUpd,updates:S.updates}:S))}catch(e){}if(LIVE&&window.FG&&FG.onSave)FG.onSave()}
 let unlocked=false,curThread=null,view='home';
 
 /* theme */
@@ -219,7 +221,7 @@ function av(f,sz){
 }
 function readImg(file,max,cb){
  const r=new FileReader();
- r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/png'))};im.onerror=()=>cb(null);im.src=r.result};
+ r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.8))};im.onerror=()=>cb(null);im.src=r.result};
  r.onerror=()=>cb(null);r.readAsDataURL(file);
 }
 const myFarm=()=>S.me&&S.me.farmId?farm(S.me.farmId):null;
@@ -334,7 +336,7 @@ function convHTML(t){
 function wireChat(t){
  const add=(k,tx,img)=>{t.msgs.push({f:'me',k,t:tx,img,at:now()});save();render()};
  const send=()=>{const v=$('#mt').value.trim();if(!v)return;add('text',v);
-  if(!t.msgs.some(m=>m.f==='them'))setTimeout(()=>{t.msgs.push({f:'them',k:'text',t:'Thanks for reaching out. Let me check and get back to you shortly. (sample reply)',at:now()});save();if(view==='messages')render()},1200)};
+  if(!LIVE&&!t.msgs.some(m=>m.f==='them'))setTimeout(()=>{t.msgs.push({f:'them',k:'text',t:'Thanks for reaching out. Let me check and get back to you shortly. (sample reply)',at:now()});save();if(view==='messages')render()},1200)};
  $('#send').onclick=send;$('#mt').onkeydown=e=>{if(e.key==='Enter')send()};
  $('#acct').onclick=()=>openModal(`<h2 style="margin-top:0">Send account details</h2><p class="mu">Share the account the buyer should pay into. Only this chat can read it.</p><label>Bank, account number and account name</label><textarea id="ad" rows="4" placeholder="Bank name&#10;Account number&#10;Account name"></textarea><div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-act="close">Cancel</button><button class="btn p" id="adgo">Send</button></div>`,()=>{$('#adgo').onclick=()=>{const v=$('#ad').value.trim();if(v){closeModal();add('account',v)}}});
  $('#rc').onchange=e=>{const f=e.target.files[0];if(f)readImg(f,700,u=>{if(u)add('receipt','',u)})};
@@ -423,7 +425,7 @@ function runUpdate(u){
  }catch(e){u.ok=false;u.err=String(e&&e.message||e)}
  window.removeEventListener('error',onerr);FG.cur=null;
 }
-const FG=window.FG={S,$,esc,naira,now,uid,save,render,renderNav,go,openModal,closeModal,av,farm,myFarm,readImg,startChat,farmModal,threadFor,EMO,CATS,COL,icons:IC,nav:NAV,views:V,home:HOME,card,joinModal,meBox:defaultMeBox,acts:{},cur:null,ran:0,live:LIVE,applied:new Set(),cloud:null,
+const FG=window.FG={S,$,esc,naira,now,uid,save,render,renderNav,go,openModal,closeModal,av,farm,myFarm,readImg,startChat,farmModal,threadFor,EMO,CATS,COL,icons:IC,nav:NAV,views:V,home:HOME,card,joinModal,meBox:defaultMeBox,acts:{},cur:null,ran:0,onSave:null,live:LIVE,applied:new Set(),cloud:null,
  css:t=>{const el=document.createElement('style');el.textContent=t;document.head.appendChild(el)},
  toast:m=>{let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.classList.add('show');clearTimeout(FG._tt);FG._tt=setTimeout(()=>t.classList.remove('show'),2800)},
  syncUpdates:list=>{let n=0;[...list].sort((a,b)=>a.n-b.n).forEach(u=>{if(!FG.applied.has(u.n)){runUpdate(u);n++}});
